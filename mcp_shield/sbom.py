@@ -10,10 +10,23 @@ import re
 from typing import Any, Dict, List
 
 from mcp_shield import __version__
+from mcp_shield.scanners import CONTAINER_RUNTIMES, extract_container_image
 
 
 def _extract_pkg_and_version(command: str, args: List[str]) -> tuple[str, str]:
-    """Extract package name and version pin from MCP server command and args."""
+    """Extract package or container image name and version pin from MCP server command and args."""
+    if command and Path(command).stem.lower() in CONTAINER_RUNTIMES:
+        image_spec = extract_container_image(args)
+        if image_spec:
+            if "@sha256:" in image_spec.lower():
+                name, digest = image_spec.split("@", 1)
+                return name, digest
+            last_seg = image_spec.rsplit("/", 1)[-1]
+            if ":" in last_seg:
+                prefix = image_spec[: len(image_spec) - len(last_seg)]
+                base_name, tag = last_seg.split(":", 1)
+                return prefix + base_name, (tag if tag.lower() != "latest" else "unpinned")
+            return image_spec, "unpinned"
     non_flags = [a for a in args if not a.startswith("-")]
     if command in {"npx", "uvx", "pipx", "bunx"} and non_flags:
         spec = non_flags[0]

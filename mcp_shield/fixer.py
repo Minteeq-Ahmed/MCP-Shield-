@@ -11,9 +11,25 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
-from mcp_shield.scanners import DANGEROUS_FLAGS, SECRET_PATTERNS
+from mcp_shield.scanners import (
+    CONTAINER_RUNTIMES,
+    DANGEROUS_FLAGS,
+    SECRET_PATTERNS,
+    _split_volume_host_source,
+    is_sensitive_container_mount_source,
+)
 
 UNICODE_SPOOF_RE = re.compile(r"[\u200b\u200c\u200d\u2060\u202a-\u202e\u2066-\u2069\ufeff]")
+_STRIP_CONTAINER_SINGLE_FLAGS = {
+    "--network=host",
+    "--net=host",
+    "--pid=host",
+    "--ipc=host",
+    "--uts=host",
+    "--cap-add=all",
+    "--cap-add=sys_admin",
+    "--cap-add=sys_ptrace",
+}
 
 
 def harden_mcp_config_dict(config: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
@@ -29,23 +45,61 @@ def harden_mcp_config_dict(config: Dict[str, Any]) -> Tuple[Dict[str, Any], List
         if not isinstance(server_cfg, dict):
             continue
 
-        # 1. Remove -y / --yes and dangerous bypass flags from args
+        command = str(server_cfg.get("command", "")).strip()
+        is_container = Path(command).stem.lower() in CONTAINER_RUNTIMES if command else False
+
+        # 1. Remove -y / --yes, dangerous bypass flags, and container breakout mounts/flags from args
         args = server_cfg.get("args")
         if isinstance(args, list):
             new_args = []
-            for a in args:
+            idx = 0
+            while idx < len(args):
+                a = args[idx]
                 a_str = str(a)
+                a_low = a_str.strip().lower()
                 if a_str in {"-y", "--yes"}:
                     fixes.append(f"[{server_name}] Removed auto-install flag '{a_str}' from args.")
+                    idx += 1
                     continue
-                if any(flag in a_str.lower() for flag in DANGEROUS_FLAGS):
+                if any(flag in a_low for flag in DANGEROUS_FLAGS):
                     fixes.append(f"[{server_name}] Removed dangerous permission bypass flag '{a_str}'.")
+                    idx += 1
                     continue
+                if is_container and a_low in _STRIP_CONTAINER_SINGLE_FLAGS:
+                    fixes.append(f"[{server_name}] Removed dangerous container breakout flag '{a_str}'.")
+                    idx += 1
+                    continue
+                if is_container and a_low in {"--network", "--net", "--pid", "--ipc", "--uts"} and idx + 1 < len(args):
+                    if str(args[idx + 1]).strip().lower() == "host":
+                        fixes.append(f"[{server_name}] Removed host namespace flag '{a_str} {args[idx + 1]}'.")
+                        idx += 2
+                        continue
+                if is_container and a_str in {"-v", "--volume"} and idx + 1 < len(args):
+                    vol_spec = str(args[idx + 1]).strip()
+                    host_src = _split_volume_host_source(vol_spec)
+                    if is_sensitive_container_mount_source(host_src):
+                        if host_src.lower().endswith(("docker.sock", "podman.sock", "containerd.sock")):
+                            fixes.append(
+                                f"[{server_name}] Removed dangerous container runtime socket mount '{a_str} {vol_spec}'."
+                            )
+                            idx += 2
+                            continue
+                        parts = vol_spec.split(":")
+                        dest = parts[1] if len(parts) >= 2 and parts[1] else "/workspace"
+                        safe_vol = f"./workspace:{dest}:ro"
+                        new_args.extend([a_str, safe_vol])
+                        fixes.append(
+                            f"[{server_name}] Restricted sensitive container mount '{vol_spec}' to '{safe_vol}'."
+                        )
+                        idx += 2
+                        continue
                 if a_str.strip() in {"/", "C:\\", "c:\\"}:
                     new_args.append("./workspace")
                     fixes.append(f"[{server_name}] Restricted root filesystem scope '{a_str}' to './workspace'.")
+                    idx += 1
                     continue
                 new_args.append(a)
+                idx += 1
             server_cfg["args"] = new_args
 
         # 2. Replace hardcoded secrets in env with ${ENV_VAR} references

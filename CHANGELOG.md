@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0] - 2026-12-27
+### Added
+- **Docker & Containerized MCP Security Auditor (`SC-003` & `SC-005`):** Audit `docker`, `podman`, and `nerdctl` MCP servers for `--privileged`, host namespace sharing (`--network=host`, `--pid=host`), dangerous Linux capabilities (`--cap-add=ALL`, `SYS_ADMIN`), disabled seccomp/MAC profiles, sensitive host bind mounts (`/`, `/etc`, `~/.ssh`, `/var/run/docker.sock`), and unpinned or `:latest` container image tags.
+- **Covert Markdown Image Exfiltration Detector (`TP-007`):** Detect zero-click indirect prompt injections that exfiltrate secrets or conversation state via external Markdown image URLs (`![...](https://...?secret={...})`).
+- **Cloud Instance Metadata & SSRF Protection (`NET-002`):** Detect AWS/GCP/Azure/Alibaba Cloud metadata and link-local SSRF targets (`169.254.169.254`, `169.254.170.2`, `100.100.100.200`, `metadata.google.internal`, `fd00:ec2::254`) across MCP configs, tool schemas, Base64 payloads, and block them in real time inside `mcp-shield proxy`.
+- **Expanded AI & Cloud Secret Signatures (`SEC-011` & `SEC-012`):** Detect hardcoded Groq (`gsk_...`), Perplexity (`pplx-...`), Replicate (`r8_...`), Supabase (`sbp_...`, `sb_secret_...`), SendGrid (`SG....`), and npm (`npm_...`) tokens across static scans, auto-fixer hardening, and runtime proxy redaction.
+- **Container Auto-Hardening & SBOM Image Extraction:** `mcp-shield fix` now removes container breakout flags/socket mounts and rewrites root host mounts to `./workspace:<dest>:ro`, while `mcp-shield sbom` extracts Docker/Podman image names and pinned tags/digests into CycloneDX v1.5 components.
+- **New Bundled Example (`examples/docker_and_ssrf_mcp.json`):** Demonstrates `SC-003`, `SC-005`, `TP-007`, `NET-002`, `SEC-011`, and `SEC-012`, alongside a hardened read-only Docker MCP reference in `examples/secure_production_mcp.json`.
+
 ## [0.3.0] - 2026-11-18
 ### Added
 - **Declarative Security Policy Engine (`mcp-shield policy init` & `mcp-shield policy check`):** Validate MCP configs against organization allowlists, approved package prefixes, blocked exfiltration domains, and mandatory `${ENV_VAR}` placeholders (`POL-001` through `POL-005`).

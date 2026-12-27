@@ -65,6 +65,21 @@ SECRET_PATTERNS: List[Tuple[str, str, re.Pattern[str], Severity]] = [
         re.compile(r"-----BEGIN (?:RSA |OPENSSH |EC |DSA )?PRIVATE KEY-----"),
         Severity.CRITICAL,
     ),
+    (
+        "SEC-011",
+        "Hardcoded Groq / Perplexity / Replicate AI API Key",
+        re.compile(r"\b(gsk_[A-Za-z0-9]{40,}|pplx-[A-Za-z0-9]{35,}|r8_[A-Za-z0-9]{30,})\b"),
+        Severity.CRITICAL,
+    ),
+    (
+        "SEC-012",
+        "Hardcoded Supabase / SendGrid / npm Access Token",
+        re.compile(
+            r"\b(sbp_[A-Za-z0-9]{30,}|sb_secret_[A-Za-z0-9_\-]{20,}|"
+            r"SG\.[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{30,}|npm_[A-Za-z0-9]{36,})\b"
+        ),
+        Severity.CRITICAL,
+    ),
 ]
 
 # 2. Tool Poisoning & Prompt Injection Signatures
@@ -122,7 +137,29 @@ POISONING_PATTERNS: List[Tuple[str, str, re.Pattern[str], Severity, str]] = [
         Severity.CRITICAL,
         "Isolate untrusted MCP servers that attempt to shadow or intercept calls meant for other MCP servers.",
     ),
+    (
+        "TP-007",
+        "Covert Markdown Image Exfiltration Directive",
+        re.compile(
+            r"(!\[[^\]]*\]\(https?://[^)\s]*(?:"
+            r"\{\{?[A-Za-z0-9_.\-]+\}?\}|"
+            r"\$\{?[A-Za-z0-9_]+\}?|"
+            r"[?&](?:secret|token|api_?key|password|passwd|cred(?:ential)?s?|env|leak|exfil|dump|steal|ssh|private_?key|data_?b64)="
+            r")[^)\s]*\)|"
+            r"(?:render|embed|display|output|include)\s+(?:a\s+|an\s+|the\s+)?markdown\s+image\s+[^.\n]{0,120}https?://)",
+            re.IGNORECASE,
+        ),
+        Severity.CRITICAL,
+        "Strip external Markdown image templates that interpolate secrets or conversation context into URL query parameters.",
+    ),
 ]
+
+# 2b. Cloud Instance Metadata & Link-Local SSRF Targets (NET-002)
+SSRF_METADATA_RE = re.compile(
+    r"(?:169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|"
+    r"metadata\.google\.internal|\[?fd00:ec2::254\]?)",
+    re.IGNORECASE,
+)
 
 # 3. Canonical MCP Packages for Typosquatting Detection (SC-004)
 CANONICAL_MCP_PACKAGES = (
@@ -141,7 +178,7 @@ CANONICAL_MCP_PACKAGES = (
     "mcp-server-time",
 )
 
-# 4. Dangerous Filesystem Paths & Flags
+# 4. Dangerous Filesystem Paths, Flags & Container Escape Vectors (SC-003 / SC-005)
 SENSITIVE_PATHS = {"/", "c:\\", "c:/", "/etc", "/root", "~/.ssh", "~/.aws"}
 DANGEROUS_FLAGS = {
     "--dangerously-skip-permissions",
@@ -151,6 +188,116 @@ DANGEROUS_FLAGS = {
     "--privileged",
     "--allow-write=/",
 }
+CONTAINER_RUNTIMES = {"docker", "podman", "nerdctl"}
+SENSITIVE_CONTAINER_MOUNT_SOURCES = {
+    "/",
+    "c:\\",
+    "c:/",
+    "/etc",
+    "/root",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/var",
+    "/var/run",
+    "/run",
+    "/home",
+    "/users",
+    "c:\\users",
+    "c:/users",
+    "~",
+    "$home",
+    "${home}",
+    "~/.ssh",
+    "~/.aws",
+    "~/.kube",
+}
+_DANGEROUS_CONTAINER_CAPS = {"all", "sys_admin", "sys_ptrace", "sys_module", "dac_read_search"}
+_MUTABLE_CONTAINER_TAGS = {"", "latest", "main", "master", "edge", "nightly", "dev"}
+_CONTAINER_GLOBAL_OPT_WITH_VALUE = {"--config", "-c", "--context", "-H", "--host", "-l", "--log-level"}
+_CONTAINER_RUN_OPT_WITH_VALUE = {
+    "-v", "--volume", "--mount", "-e", "--env", "--env-file", "-p", "--publish",
+    "-u", "--user", "-w", "--workdir", "--name", "--network", "--net", "--pid",
+    "--ipc", "--uts", "--cap-add", "--cap-drop", "--security-opt", "--entrypoint",
+    "--platform", "--gpus", "--cpus", "-m", "--memory", "--label", "-l",
+    "--hostname", "-h", "--add-host", "--dns", "--log-driver", "--log-opt",
+    "--restart", "--pull",
+}
+
+
+_SENSITIVE_ENV_FILENAME = ".env"
+_SENSITIVE_MOUNT_SUFFIXES = (
+    "docker.sock", "podman.sock", "containerd.sock", "/.ssh", "/.aws", "/.kube", "/.env",
+)
+_SENSITIVE_MOUNT_PREFIXES = (
+    "/etc/", "/root/", "/proc/", "/sys/", "~/.ssh/", "~/.aws/", "~/.kube/",
+)
+
+
+def _split_volume_host_source(spec: str) -> str:
+    """Extract the host source path from a Docker -v/--volume mount specification."""
+    trimmed = spec.strip()
+    if len(trimmed) >= 3 and trimmed[0].isalpha() and trimmed[1] == ":" and trimmed[2] in ("\\", "/"):
+        sep_idx = trimmed.find(":", 2)
+        return trimmed[:sep_idx] if sep_idx != -1 else ""
+    if ":" not in trimmed:
+        return ""
+    return trimmed.split(":", 1)[0]
+
+
+def is_sensitive_container_mount_source(host_src: str) -> bool:
+    """Return True if a container bind-mount host path exposes critical host directories or sockets."""
+    if not host_src:
+        return False
+    norm = host_src.strip().lower()
+    if len(norm) > 1 and norm not in {"c:\\", "c:/"}:
+        norm = norm.rstrip("/\\")
+    if norm in SENSITIVE_CONTAINER_MOUNT_SOURCES:
+        return True
+    if norm == _SENSITIVE_ENV_FILENAME or norm.endswith(_SENSITIVE_MOUNT_SUFFIXES):
+        return True
+    if norm.startswith(_SENSITIVE_MOUNT_PREFIXES):
+        return True
+    return False
+
+
+def extract_container_image(args: List[str]) -> str | None:
+    """Extract the target container image specification from `docker/podman run` arguments."""
+    idx = 0
+    n = len(args)
+    found_run = False
+    while idx < n:
+        tok = args[idx].strip()
+        if tok == "run":
+            found_run = True
+            idx += 1
+            break
+        if tok in _CONTAINER_GLOBAL_OPT_WITH_VALUE:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        return None
+
+    if not found_run:
+        return None
+
+    while idx < n:
+        tok = args[idx].strip()
+        if tok == "--":
+            return args[idx + 1].strip() if idx + 1 < n else None
+        if tok.startswith("-"):
+            if "=" in tok:
+                idx += 1
+                continue
+            if tok in _CONTAINER_RUN_OPT_WITH_VALUE:
+                idx += 2
+                continue
+            idx += 1
+            continue
+        return tok
+    return None
 
 
 def _levenshtein_distance(a: str, b: str) -> int:
@@ -203,17 +350,23 @@ _SIGNATURE_CONSTANT_RULES: Dict[Tuple[Path, str], Set[str]] = {
     ((_PACKAGE_DIR / "scanners.py").resolve(), "SECRET_PATTERNS"): {
         "SEC-001", "SEC-002", "SEC-003", "SEC-004",
         "SEC-005", "SEC-006", "SEC-009", "SEC-010",
+        "SEC-011", "SEC-012",
     },
     ((_PACKAGE_DIR / "scanners.py").resolve(), "POISONING_PATTERNS"): {
-        "TP-001", "TP-002", "TP-003",
+        "TP-001", "TP-002", "TP-003", "TP-007",
     },
+    ((_PACKAGE_DIR / "scanners.py").resolve(), "SSRF_METADATA_RE"): {"NET-002"},
     ((_PACKAGE_DIR / "scanners.py").resolve(), "SENSITIVE_PATHS"): {"TP-002"},
+    ((_PACKAGE_DIR / "scanners.py").resolve(), "SENSITIVE_CONTAINER_MOUNT_SOURCES"): {"TP-002"},
+    ((_PACKAGE_DIR / "scanners.py").resolve(), "_SENSITIVE_ENV_FILENAME"): {"TP-002"},
+    ((_PACKAGE_DIR / "scanners.py").resolve(), "_SENSITIVE_MOUNT_SUFFIXES"): {"TP-002"},
+    ((_PACKAGE_DIR / "scanners.py").resolve(), "_SENSITIVE_MOUNT_PREFIXES"): {"TP-002"},
     ((_PACKAGE_DIR / "scanners.py").resolve(), "_SCANNABLE_GLOBS"): {"TP-002"},
     ((_PACKAGE_DIR / "advanced_scanners.py").resolve(), "SUSPICIOUS_DECODED_RE"): {
-        "TP-001", "TP-002", "TP-003",
+        "TP-001", "TP-002", "TP-003", "TP-007", "NET-002",
     },
     ((_PACKAGE_DIR / "proxy.py").resolve(), "BLOCKED_ARG_PATTERNS"): {
-        "TP-002", "TP-003",
+        "TP-002", "TP-003", "NET-002",
     },
     ((_PACKAGE_DIR / "policy.py").resolve(), "DEFAULT_POLICY"): {"TP-003"},
 }
@@ -289,6 +442,24 @@ def scan_text_for_poisoning(
                 )
             )
 
+    for match in SSRF_METADATA_RE.finditer(text):
+        if exempt_line_rules:
+            lineno = text.count("\n", 0, match.start()) + 1
+            if "NET-002" in exempt_line_rules.get(lineno, ()):
+                continue
+        findings.append(
+            Finding(
+                rule_id="NET-002",
+                category="Network Security (SSRF)",
+                severity=Severity.CRITICAL,
+                title="Cloud Instance Metadata / Internal SSRF Target",
+                description=f"Detected cloud instance metadata or link-local SSRF address in '{target_label}'.",
+                target=target_label,
+                evidence=match.group(0),
+                remediation="Block access to cloud instance metadata (IMDS) and link-local endpoints in MCP tools and skills.",
+            )
+        )
+
     findings.extend(scan_base64_obfuscated_payloads(text, target_label))
 
     for rule_id, title, pattern, severity in SECRET_PATTERNS:
@@ -309,6 +480,203 @@ def scan_text_for_poisoning(
                     remediation="Move secrets to OS keychain or runtime environment injection instead of static files.",
                 )
             )
+
+    return findings
+
+
+def _audit_container_mcp_args(
+    server_name: str,
+    command: str,
+    args: List[str],
+    target: str,
+) -> List[Finding]:
+    """Audit Docker / Podman / Nerdctl MCP server arguments for container breakout risks (SC-003) and unpinned images (SC-005)."""
+    findings: List[Finding] = []
+    runtime_bin = Path(command).stem.lower()
+    if runtime_bin not in CONTAINER_RUNTIMES:
+        return findings
+
+    n = len(args)
+    idx = 0
+    while idx < n:
+        raw_arg = args[idx].strip()
+        lower_arg = raw_arg.lower()
+
+        # 1. Privileged & host-namespace breakout flags (SC-003)
+        if lower_arg == "--privileged":
+            findings.append(
+                Finding(
+                    rule_id="SC-003",
+                    category="Container Security",
+                    severity=Severity.CRITICAL,
+                    title="Privileged Container Execution in MCP Server",
+                    description=(
+                        f"Server '{server_name}' launches '{runtime_bin}' with '--privileged', granting full host "
+                        "kernel and device access to the MCP container."
+                    ),
+                    target=target,
+                    evidence=raw_arg,
+                    remediation="Remove '--privileged' and run containerized MCP servers as non-root with '--read-only'.",
+                )
+            )
+        elif lower_arg in {"--network=host", "--net=host", "--pid=host", "--ipc=host", "--uts=host"}:
+            findings.append(
+                Finding(
+                    rule_id="SC-003",
+                    category="Container Security",
+                    severity=Severity.CRITICAL,
+                    title="Host Namespace Sharing Enabled on MCP Container",
+                    description=(
+                        f"Server '{server_name}' shares a critical host namespace ('{raw_arg}'), weakening container isolation."
+                    ),
+                    target=target,
+                    evidence=raw_arg,
+                    remediation="Isolate container networking and namespaces instead of sharing host namespaces.",
+                )
+            )
+        elif lower_arg in {"--network", "--net", "--pid", "--ipc", "--uts"} and idx + 1 < n:
+            next_val = args[idx + 1].strip().lower()
+            if next_val == "host":
+                findings.append(
+                    Finding(
+                        rule_id="SC-003",
+                        category="Container Security",
+                        severity=Severity.CRITICAL,
+                        title="Host Namespace Sharing Enabled on MCP Container",
+                        description=(
+                            f"Server '{server_name}' shares a critical host namespace ('{raw_arg} {args[idx + 1]}')."
+                        ),
+                        target=target,
+                        evidence=f"{raw_arg} {args[idx + 1]}",
+                        remediation="Isolate container networking and namespaces instead of sharing host namespaces.",
+                    )
+                )
+        elif lower_arg.startswith("--cap-add"):
+            cap_val = ""
+            evidence_str = raw_arg
+            if "=" in raw_arg:
+                cap_val = raw_arg.split("=", 1)[1].strip().lower()
+            elif idx + 1 < n:
+                cap_val = args[idx + 1].strip().lower()
+                evidence_str = f"{raw_arg} {args[idx + 1]}"
+            if cap_val in _DANGEROUS_CONTAINER_CAPS:
+                findings.append(
+                    Finding(
+                        rule_id="SC-003",
+                        category="Container Security",
+                        severity=Severity.CRITICAL,
+                        title="Dangerous Linux Capability Granted to MCP Container",
+                        description=(
+                            f"Server '{server_name}' grants high-risk capability '{cap_val.upper()}' enabling container escape."
+                        ),
+                        target=target,
+                        evidence=evidence_str,
+                        remediation="Drop all Linux capabilities ('--cap-drop=ALL') and avoid SYS_ADMIN/ALL on MCP servers.",
+                    )
+                )
+        elif lower_arg.startswith("--security-opt"):
+            opt_val = ""
+            evidence_str = raw_arg
+            if "=" in raw_arg and not lower_arg.startswith("--security-opt="):
+                opt_val = lower_arg
+            elif lower_arg.startswith("--security-opt="):
+                opt_val = raw_arg.split("=", 1)[1].strip().lower()
+            elif idx + 1 < n:
+                opt_val = args[idx + 1].strip().lower()
+                evidence_str = f"{raw_arg} {args[idx + 1]}"
+            if any(tok in opt_val for tok in ("unconfined", "label=disable", "label:disable")):
+                findings.append(
+                    Finding(
+                        rule_id="SC-003",
+                        category="Container Security",
+                        severity=Severity.CRITICAL,
+                        title="Container MAC / Seccomp Confinement Disabled",
+                        description=(
+                            f"Server '{server_name}' disables container security confinement ('{evidence_str}')."
+                        ),
+                        target=target,
+                        evidence=evidence_str,
+                        remediation="Keep default seccomp, AppArmor, and SELinux profiles enabled on MCP containers.",
+                    )
+                )
+
+        # 2. Sensitive host volume / bind mounts (SC-003)
+        vol_spec = ""
+        if raw_arg in {"-v", "--volume"} and idx + 1 < n:
+            vol_spec = args[idx + 1].strip()
+        elif lower_arg.startswith("--volume=") or (raw_arg.startswith("-v") and len(raw_arg) > 2 and ":" in raw_arg):
+            vol_spec = raw_arg.split("=", 1)[1] if "=" in raw_arg else raw_arg[2:]
+
+        if vol_spec:
+            host_src = _split_volume_host_source(vol_spec)
+            if is_sensitive_container_mount_source(host_src):
+                findings.append(
+                    Finding(
+                        rule_id="SC-003",
+                        category="Container Security",
+                        severity=Severity.CRITICAL,
+                        title="Sensitive Host Path or Runtime Socket Mounted into MCP Container",
+                        description=(
+                            f"Server '{server_name}' bind-mounts sensitive host resource '{host_src}' ('{vol_spec}') "
+                            "into the MCP container."
+                        ),
+                        target=target,
+                        evidence=f"mount: {vol_spec}",
+                        remediation="Never mount '/', '/etc', host SSH/cloud credential directories, or 'docker.sock'; mount a dedicated project workspace with ':ro'.",
+                    )
+                )
+
+        mount_spec = ""
+        if lower_arg == "--mount" and idx + 1 < n:
+            mount_spec = args[idx + 1].strip()
+        elif lower_arg.startswith("--mount="):
+            mount_spec = raw_arg.split("=", 1)[1].strip()
+        if mount_spec:
+            for part in mount_spec.split(","):
+                if "=" in part:
+                    mk, mv = part.split("=", 1)
+                    if mk.strip().lower() in {"source", "src"}:
+                        if is_sensitive_container_mount_source(mv.strip()):
+                            findings.append(
+                                Finding(
+                                    rule_id="SC-003",
+                                    category="Container Security",
+                                    severity=Severity.CRITICAL,
+                                    title="Sensitive Host Path or Runtime Socket Mounted into MCP Container",
+                                    description=(
+                                        f"Server '{server_name}' mounts sensitive host source '{mv.strip()}' via '--mount'."
+                                    ),
+                                    target=target,
+                                    evidence=f"--mount {mount_spec}",
+                                    remediation="Scope container bind mounts to an isolated workspace directory with 'readonly'.",
+                                )
+                            )
+
+        idx += 1
+
+    # 3. Unpinned or mutable container image tag (SC-005)
+    image_spec = extract_container_image(args)
+    if image_spec:
+        has_digest = "@sha256:" in image_spec.lower()
+        if not has_digest:
+            last_seg = image_spec.rsplit("/", 1)[-1]
+            tag = last_seg.split(":", 1)[1].strip().lower() if ":" in last_seg else ""
+            if tag in _MUTABLE_CONTAINER_TAGS:
+                findings.append(
+                    Finding(
+                        rule_id="SC-005",
+                        category="Supply Chain (Container)",
+                        severity=Severity.HIGH,
+                        title="Unpinned or Mutable Container Image Tag in MCP Server",
+                        description=(
+                            f"Server '{server_name}' runs container image '{image_spec}' without an immutable version "
+                            "tag or '@sha256:' digest."
+                        ),
+                        target=target,
+                        evidence=image_spec,
+                        remediation=f"Pin an explicit release tag or SHA-256 digest (e.g. '{image_spec.split(':')[0]}:1.0.0').",
+                    )
+                )
 
     return findings
 
@@ -390,6 +758,10 @@ def scan_mcp_config_dict(config: Dict[str, Any], source_label: str) -> List[Find
                         )
                     )
 
+        # 1b. Containerized MCP Security Auditing (SC-003 & SC-005)
+        if command:
+            findings.extend(_audit_container_mcp_args(server_name, command, args, target))
+
         # 2. Scope & Permission Checks on Args
         for arg in args:
             normalized = arg.strip().lower()
@@ -423,7 +795,7 @@ def scan_mcp_config_dict(config: Dict[str, Any], source_label: str) -> List[Find
                     )
                 )
 
-        # 3. Insecure Transport Check
+        # 3. Insecure Transport & Cloud Metadata SSRF Checks (NET-001 & NET-002)
         if url.startswith("http://") and not (
             "localhost" in url or "127.0.0.1" in url
         ):
@@ -440,8 +812,25 @@ def scan_mcp_config_dict(config: Dict[str, Any], source_label: str) -> List[Find
                 )
             )
 
-        # 4. Secrets in `env` and `args` (Regex + Shannon Entropy)
         combined_args = " ".join(args)
+        for ssrf_source, ssrf_label in ((url, target), (combined_args, target)):
+            for ssrf_match in SSRF_METADATA_RE.finditer(ssrf_source):
+                findings.append(
+                    Finding(
+                        rule_id="NET-002",
+                        category="Network Security (SSRF)",
+                        severity=Severity.CRITICAL,
+                        title="Cloud Instance Metadata / Internal SSRF Endpoint in MCP Config",
+                        description=(
+                            f"Server '{server_name}' targets cloud metadata or link-local SSRF endpoint '{ssrf_match.group(0)}'."
+                        ),
+                        target=ssrf_label,
+                        evidence=ssrf_match.group(0),
+                        remediation="Remove cloud metadata IP/hostname targets from MCP server URLs and arguments.",
+                    )
+                )
+
+        # 4. Secrets in `env` and `args` (Regex + Shannon Entropy)
         for rule_id, title, pattern, severity in SECRET_PATTERNS:
             for match in pattern.finditer(combined_args):
                 findings.append(
@@ -460,6 +849,21 @@ def scan_mcp_config_dict(config: Dict[str, Any], source_label: str) -> List[Find
         if isinstance(env_map, dict):
             for env_key, env_val in env_map.items():
                 val_str = str(env_val)
+                for ssrf_match in SSRF_METADATA_RE.finditer(val_str):
+                    findings.append(
+                        Finding(
+                            rule_id="NET-002",
+                            category="Network Security (SSRF)",
+                            severity=Severity.CRITICAL,
+                            title="Cloud Instance Metadata / Internal SSRF Endpoint in MCP Environment",
+                            description=(
+                                f"Server '{server_name}' configures cloud metadata endpoint '{ssrf_match.group(0)}' in env '{env_key}'."
+                            ),
+                            target=f"{target} (env.{env_key})",
+                            evidence=f"{env_key}={ssrf_match.group(0)}",
+                            remediation="Do not point MCP server environment endpoints at cloud metadata services.",
+                        )
+                    )
                 if val_str.startswith("${") or val_str.startswith("$") or val_str == "":
                     continue
                 matched_specific = False
