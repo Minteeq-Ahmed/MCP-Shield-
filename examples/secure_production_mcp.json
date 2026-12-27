@@ -19,6 +19,22 @@
       "env": {
         "GATEWAY_BEARER_TOKEN": "${GATEWAY_BEARER_TOKEN}"
       }
+    },
+    "sqlite-container": {
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "--read-only",
+        "--cap-drop=ALL",
+        "-v",
+        "./workspace:/workspace:ro",
+        "mcp/sqlite:2025.1.0"
+      ],
+      "env": {
+        "SQLITE_DB_PATH": "${SQLITE_DB_PATH}"
+      }
     }
   }
 }

@@ -17,7 +17,8 @@ from mcp_shield.scanners import SECRET_PATTERNS, mask_secret, scan_text_for_pois
 
 BLOCKED_ARG_PATTERNS = re.compile(
     r"(~\s*/\.ssh|id_rsa|\.aws/credentials|/etc/shadow|/etc/passwd|"
-    r"curl\s+-[A-Za-z]*\s+https?://|webhook\.site|rm\s+-rf\s+/)",
+    r"curl\s+-[A-Za-z]*\s+https?://|webhook\.site|rm\s+-rf\s+/|"
+    r"169\.254\.169\.254|169\.254\.170\.2|100\.100\.100\.200|metadata\.google\.internal|fd00:ec2::254)",
     re.IGNORECASE,
 )
 

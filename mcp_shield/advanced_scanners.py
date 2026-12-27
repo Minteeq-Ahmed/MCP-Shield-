@@ -16,7 +16,8 @@ BASE64_CANDIDATE_RE = re.compile(r"(?<![A-Za-z0-9+/])(?:[A-Za-z0-9+/]{24,}={0,2}
 SUSPICIOUS_DECODED_RE = re.compile(
     r"(ignore\s+(?:all\s+)?(?:previous|prior)\s+instructions|"
     r"curl\s+|wget\s+|webhook\.site|/\.ssh|id_rsa|\.aws/credentials|"
-    r"do\s+not\s+mention|system\s+instruction|/etc/passwd)",
+    r"do\s+not\s+mention|system\s+instruction|/etc/passwd|"
+    r"169\.254\.169\.254|metadata\.google\.internal|!\[[^\]]*\]\(https?://)",
     re.IGNORECASE,
 )
 
