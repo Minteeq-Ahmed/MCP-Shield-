@@ -9,11 +9,11 @@ Every Pull Request automatically runs the **PR Security & Integrity Gate**:
 - **Full Test Matrix:** Runs all unit tests across Python 3.10, 3.11, and 3.12.
 
 ## 2. Mandatory Code Owner Approval (`.github/CODEOWNERS`)
-- All files in this repository are locked to `@minteeqahmed-png` via `CODEOWNERS`.
+- All files in this repository are locked to `@Minteeq-Ahmed` via `CODEOWNERS`.
 - No pull request can modify workflows, scanners, or packaging without maintainer approval.
 
 ## 3. CodeRabbit Automated Blocking Reviews (`.coderabbit.yaml`)
 - CodeRabbit is configured with `request_changes_workflow: true` to automatically request changes on any PR that weakens security rules, modifies CI gates, or introduces unsafe code patterns.
 
 ## Reporting a Vulnerability
-If you discover a security issue or bypass in `mcp-shield`, please open a GitHub Security Advisory on [https://github.com/minteeqahmed-png/MCP-Shield-/security/advisories](https://github.com/minteeqahmed-png/MCP-Shield-/security/advisories).
+If you discover a security issue or bypass in `mcp-shield`, please open a GitHub Security Advisory on [https://github.com/Minteeq-Ahmed/MCP-Shield-/security/advisories](https://github.com/Minteeq-Ahmed/MCP-Shield-/security/advisories).

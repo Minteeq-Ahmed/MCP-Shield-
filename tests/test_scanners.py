@@ -346,13 +346,13 @@ class TestMcpShieldScanners(unittest.TestCase):
     def test_verify_codeowners_lock_rejects_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             co = Path(tmpdir) / "CODEOWNERS"
-            co.write_text("# comment\n* @minteeqahmed-png\n/docs/ @minteeqahmed-png\n", encoding="utf-8")
+            co.write_text("# comment\n* @Minteeq-Ahmed\n/docs/ @Minteeq-Ahmed\n", encoding="utf-8")
             self.assertTrue(_verify_codeowners_lock(co))
 
-            co.write_text("# * @minteeqahmed-png\n", encoding="utf-8")
+            co.write_text("# * @Minteeq-Ahmed\n", encoding="utf-8")
             self.assertFalse(_verify_codeowners_lock(co))
 
-            co.write_text("* @minteeqahmed-png\n/mcp_shield/ @attacker\n", encoding="utf-8")
+            co.write_text("* @Minteeq-Ahmed\n/mcp_shield/ @attacker\n", encoding="utf-8")
             self.assertFalse(_verify_codeowners_lock(co))
 
 
