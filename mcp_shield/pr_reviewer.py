@@ -112,7 +112,7 @@ def summarize_file_change(
     return ("📄 Documentation / Config", f"Updated `{filepath}` (`+{adds}/-{dels}` lines).")
 
 
-def _verify_codeowners_lock(codeowners_path: Path, required_owner: str = "@minteeqahmed-png") -> bool:
+def _verify_codeowners_lock(codeowners_path: Path, required_owner: str = "@Minteeq-Ahmed") -> bool:
     """Verify root '*' ownership is locked to required_owner with no overriding rule."""
     if not codeowners_path.exists():
         return False
@@ -239,11 +239,11 @@ def build_pr_review_markdown(
         ("GATE-03: Hardcoded Secret & Token Scan (`SEC-001..010`)", gate3_ok, "Passed (`0` leaked credentials)" if gate3_ok else f"Failed (`{len(secret_findings)}` leaks)"),
         ("GATE-04: Tool Poisoning & Prompt Injection Scan", gate4_ok, "Passed (`0` prompt overrides)" if gate4_ok else f"Failed (`{len(tp_findings)}` overrides)"),
         ("GATE-05: Trojan Source Bidi / Zero-Width Unicode Scan", gate5_ok, "Passed (`0` hidden codepoints)" if gate5_ok else f"Failed (`{len(uni_findings)}` codepoints)"),
-        ("GATE-06: Governance & `CODEOWNERS` Lock Check", gate6_ok, "Passed (`@minteeqahmed-png` locked)" if gate6_ok else "Failed (`CODEOWNERS` missing or overridden)"),
+        ("GATE-06: Governance & `CODEOWNERS` Lock Check", gate6_ok, "Passed (`@Minteeq-Ahmed` locked)" if gate6_ok else "Failed (`CODEOWNERS` missing or overridden)"),
         ("GATE-07: Automated Unit Test Suite (`tests/`)", gate7_ok, "Passed (All unit tests green)" if gate7_ok else "Failed (Unit test errors)"),
         ("GATE-08: Package Security Score & SARIF Audit", gate8_ok, f"Passed (Grade `{scan_res.grade}` — `{scan_res.score}/100`)" if gate8_ok else f"Failed (Grade `{scan_res.grade}` — `{scan_res.score}/100`)"),
         ("GATE-09: Supply-Chain & Security Policy Integrity", gate9_ok, "Passed (`SECURITY.md` & `LICENSE` verified)" if gate9_ok else "Failed (Missing policy files)"),
-        ("GATE-10: Code Owner Merge Authority Enforcement", gate10_ok, "Active (Requires `@minteeqahmed-png` review)"),
+        ("GATE-10: Code Owner Merge Authority Enforcement", gate10_ok, "Active (Requires `@Minteeq-Ahmed` review)"),
     ]
 
     changed_rows = []
@@ -279,7 +279,7 @@ def build_pr_review_markdown(
         "    participant Contributor as Contributor / Fork PR",
         "    participant Reviewer as AI Reviewer & AST Engine",
         "    participant Gates as 10-Gate CI & Ruleset",
-        "    participant Owner as @minteeqahmed-png (CODEOWNERS)",
+        "    participant Owner as @Minteeq-Ahmed (CODEOWNERS)",
         "    Contributor->>Reviewer: Opens / Updates Pull Request",
         "    Reviewer->>Reviewer: Diff Walkthrough + AST & Secret Scan",
         "    Reviewer->>Gates: Enforces 10 Security & Matrix Test Gates",
@@ -295,7 +295,7 @@ def build_pr_review_markdown(
         "### 🔍 Actionable Review Notes",
         "- **Zero-Dependency Guarantee:** Verified `pyproject.toml` remains 100% Python standard library (`dependencies = []`).",
         "- **AST & Regex Hygiene:** All regular expressions and Python AST nodes in modified files are free of `eval`, `exec`, `shell=True`, and unpinned supply-chain execution.",
-        "- **Merge Requirement:** Protected by active GitHub Ruleset — requires explicit approval from `@minteeqahmed-png`.",
+        "- **Merge Requirement:** Protected by active GitHub Ruleset — requires explicit approval from `@Minteeq-Ahmed`.",
         "",
         "---",
         "*🐇 Poem: Through tokens and schemas the scanner patrols, / Inspecting each diff for hidden controls. / With ten iron gates and zero extra weight, / Your MCP fortress stays locked at the gate!* 🛡️✨",

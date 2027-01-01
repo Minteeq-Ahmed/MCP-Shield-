@@ -3,7 +3,7 @@
 Thank you for helping secure the AI Agent and Model Context Protocol (MCP) ecosystem!
 
 ## How Our AI-Assisted PR Workflow Works
-Every Pull Request opened on this repository is automatically reviewed by two systems before `@minteeqahmed-png` merges it:
+Every Pull Request opened on this repository is automatically reviewed by two systems before `@Minteeq-Ahmed` merges it:
 1. **CodeRabbit AI Reviewer (`.coderabbit.yaml`):** Reviews your diff line-by-line for Python security, regex safety (ReDoS), and code quality.
 2. **mcp-shield Maintainer Bot (`.github/workflows/pr-maintainer.yml`):** Automatically runs our zero-dependency supply-chain lock, AST self-audit, and unit tests, then posts a pass/fail scorecard comment directly on your PR.
 

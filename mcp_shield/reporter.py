@@ -135,7 +135,7 @@ def export_sarif_report(result: ScanResult, output_path: Path) -> None:
                     "driver": {
                         "name": "mcp-shield",
                         "version": __version__,
-                        "informationUri": "https://github.com/minteeqahmed-png/MCP-Shield-",
+                        "informationUri": "https://github.com/Minteeq-Ahmed/MCP-Shield-",
                         "rules": list(rules_index.values()),
                     }
                 },

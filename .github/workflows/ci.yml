@@ -66,7 +66,7 @@ jobs:
           python-version: "3.12"
       - name: Verify CODEOWNERS & Security Policy Integrity
         run: |
-          python -c "import pathlib, sys; from mcp_shield.pr_reviewer import _verify_codeowners_lock; sys.exit('ERROR: CODEOWNERS must lock * exclusively to @minteeqahmed-png without overrides') if not _verify_codeowners_lock(pathlib.Path('.github/CODEOWNERS')) else print('OK: CODEOWNERS locked to @minteeqahmed-png')"
+          python -c "import pathlib, sys; from mcp_shield.pr_reviewer import _verify_codeowners_lock; sys.exit('ERROR: CODEOWNERS must lock * exclusively to @Minteeq-Ahmed without overrides') if not _verify_codeowners_lock(pathlib.Path('.github/CODEOWNERS')) else print('OK: CODEOWNERS locked to @Minteeq-Ahmed')"
 
   matrix-tests:
     name: "Gate 5-7: Unit Test Matrix"

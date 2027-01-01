@@ -7,7 +7,7 @@
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen.svg)](#)
 [![SARIF 2.1.0](https://img.shields.io/badge/SARIF-2.1.0-purple.svg)](#)
 [![CycloneDX 1.5](https://img.shields.io/badge/SBOM-CycloneDX%201.5-007ec6.svg)](#)
-[![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/minteeqahmed-png/MCP-Shield-?utm_source=oss&utm_medium=github&utm_campaign=minteeqahmed-png%2FMCP-Shield-&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)](https://coderabbit.ai)
+[![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/Minteeq-Ahmed/MCP-Shield-?utm_source=oss&utm_medium=github&utm_campaign=Minteeq-Ahmed%2FMCP-Shield-&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)](https://coderabbit.ai)
 
 Developers connect dozens of Model Context Protocol (MCP) servers and `SKILL.md` files to local AI coding assistants without auditing what those tools can access. **`mcp-shield`** scans, probes, hardens, inventories, and firewalls your MCP ecosystem in under a second with **zero external runtime dependencies**.
 
